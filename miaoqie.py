@@ -23,8 +23,6 @@ WM_SYSKEYDOWN = 0x0104
 WM_SYSKEYUP = 0x0105
 WM_LBUTTONDOWN = 0x0201
 WM_LBUTTONUP = 0x0202
-WM_RBUTTONDOWN = 0x0204
-WM_RBUTTONUP = 0x0205
 WM_MBUTTONDOWN = 0x0207
 WM_MBUTTONUP = 0x0208
 WM_QUIT = 0x0012
@@ -34,8 +32,6 @@ LLMHF_INJECTED = 0x00000001
 
 ME_LEFTDOWN = 0x0002
 ME_LEFTUP = 0x0004
-ME_RIGHTDOWN = 0x0008
-ME_RIGHTUP = 0x0010
 KEYEVENTF_KEYUP = 0x0002
 KEYEVENTF_SCANCODE = 0x0008
 
@@ -43,18 +39,12 @@ VK_R = 0x52
 VK_8 = 0x38
 VK_9 = 0x39
 VK_2 = 0x32
-VK_MENU = 0x12
-VK_LMENU = 0xA4
-VK_RMENU = 0xA5
 
 TOGGLE_DEBOUNCE = 0.2
 LEFT_DEBOUNCE = 0.05
-ALT_LOCK = 2.5
 KEY_HOLD = 0.025
 SWITCH_DELAY = 0.025
 R_LEFT_GAP = 0.025
-CLICK_INTERVAL = 2.0 / 43.0
-SPIN_WINDOW = 0.0015
 
 INPUT_MOUSE = 0
 INPUT_KEYBOARD = 1
@@ -161,12 +151,8 @@ _watchdog_kicked = 0
 _last_reinstall = time.monotonic()
 
 left_macro_enabled = False
-right_macro_enabled = False
-right_phys_down = False
 running_macro = False
 r_was_pressed = False
-alt_held = False
-alt_press_at = 0.0
 last_toggle_at = 0.0
 last_left_at = 0.0
 macro_lock = threading.Lock()
@@ -350,17 +336,8 @@ def action_toggle_switch():
     ui_notify("秒切", "已开启" if on else "已关闭", "on" if on else "off", 1200)
 
 
-def action_toggle_right():
-    global right_macro_enabled, right_phys_down
-    right_macro_enabled = not right_macro_enabled
-    right_phys_down = False
-    on = right_macro_enabled
-    log_push("[状态] 右键连点: " + ("ON" if on else "OFF") + "  前台:" + diag_foreground())
-    ui_notify("右键连点", "已开启" if on else "已关闭", "on" if on else "off", 1200)
-
-
 def handle_key(vk, msg):
-    global r_was_pressed, alt_held, alt_press_at
+    global r_was_pressed
     if vk == VK_R:
         if msg == WM_KEYDOWN or msg == WM_SYSKEYDOWN:
             if not r_was_pressed:
@@ -369,24 +346,11 @@ def handle_key(vk, msg):
         elif msg == WM_KEYUP or msg == WM_SYSKEYUP:
             r_was_pressed = False
         return
-    if vk == VK_MENU or vk == VK_LMENU or vk == VK_RMENU:
-        if msg == WM_KEYUP or msg == WM_SYSKEYUP:
-            alt_held = False
-        elif msg == WM_KEYDOWN or msg == WM_SYSKEYDOWN:
-            t = now()
-            if not alt_held or t - alt_press_at >= ALT_LOCK:
-                alt_held = True
-                alt_press_at = t
-                action_toggle_right()
 
 
 def handle_mouse(msg):
-    global right_phys_down, last_toggle_at, last_left_at
-    if msg == WM_RBUTTONDOWN:
-        right_phys_down = True
-    elif msg == WM_RBUTTONUP:
-        right_phys_down = False
-    elif msg == WM_MBUTTONDOWN:
+    global last_toggle_at, last_left_at
+    if msg == WM_MBUTTONDOWN:
         t = now()
         with toggle_lock:
             if t - last_toggle_at < TOGGLE_DEBOUNCE:
@@ -438,10 +402,8 @@ def _ms_proc(nCode, wParam, lParam):
 
 
 def reset_physical_state():
-    global right_phys_down, r_was_pressed, alt_held
-    right_phys_down = False
+    global r_was_pressed
     r_was_pressed = False
-    alt_held = False
 
 
 def reinstall_all():
@@ -497,34 +459,8 @@ def hooks_run(kind):
         time.sleep(1)
 
 
-def clicker_run():
-    global right_macro_enabled, right_phys_down
-    nxt = 0.0
-    while True:
-        if not (right_macro_enabled and right_phys_down):
-            nxt = 0.0
-            time.sleep(0.002)
-            continue
-        t = now()
-        if nxt <= 0.0:
-            nxt = t
-        if t >= nxt:
-            inject_mouse(ME_RIGHTDOWN, 0)
-            inject_mouse(ME_RIGHTUP, 0)
-            nxt += CLICK_INTERVAL
-            if nxt <= t:
-                nxt = t + CLICK_INTERVAL
-        remain = nxt - now()
-        if remain > SPIN_WINDOW:
-            time.sleep(remain - SPIN_WINDOW)
-        elif remain > 0:
-            while now() < nxt:
-                if not (right_macro_enabled and right_phys_down):
-                    break
-
-
 def watchdog_run():
-    global _last_reinstall, left_macro_enabled, right_macro_enabled
+    global _last_reinstall, left_macro_enabled
     tick_s = 4.0
     ms_stale = 15.0
     kb_stale = 30.0
@@ -537,7 +473,7 @@ def watchdog_run():
         try:
             t = time.monotonic()
             since = t - _last_reinstall
-            enabled = left_macro_enabled or right_macro_enabled
+            enabled = left_macro_enabled
             if enabled and (t - last_ms_tick) > ms_stale:
                 ms_bad += 1
             else:
@@ -645,7 +581,6 @@ def banner(quick_off, admin_flag):
     print(" 秒切")
     print("----------------------------------------")
     print(" 中键  秒切开关              [关]")
-    print(" ALT   右键连点 21.5        [关]")
     print(" R     左键→8→2             始终启用")
     print(" 左键  9→2                  秒切开时")
     print("----------------------------------------")
@@ -676,10 +611,9 @@ def main():
     log_push("[诊断] 管理员:" + ("是" if admin_flag else "否") + "  前台窗口:" + fg)
     if diag_is_minecraft(fg):
         log_push("[提示] 检测到 Minecraft:若点击无效,请在 游戏设置→鼠标 关闭 Raw Input(原始输入)")
-    ui_notify("秒切", "已启动 · 中键 / ALT 开关", "info", 1600)
+    ui_notify("秒切", "已启动 · 中键开关", "info", 1600)
     threading.Thread(target=lambda: hooks_run("kb"), daemon=True).start()
     threading.Thread(target=lambda: hooks_run("ms"), daemon=True).start()
-    threading.Thread(target=clicker_run, daemon=True).start()
     threading.Thread(target=watchdog_run, daemon=True).start()
     root.after(50, island.tick)
     root.mainloop()
