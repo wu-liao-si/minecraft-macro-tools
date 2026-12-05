@@ -49,8 +49,8 @@ VK_RMENU = 0xA5
 TOGGLE_DEBOUNCE = 0.2
 ALT_LOCK = 2.5
 KEY_HOLD = 0.025
-R_KEY_GAP = 0.025
-R_RIGHT_GAP = 1.5
+R_1_GAP = 0.03
+R_RIGHT_GAP = 0.7
 CLICK_INTERVAL = 2.0 / 43.0
 SPIN_WINDOW = 0.0015
 
@@ -349,9 +349,10 @@ def _macro_sleep(secs, gen):
 def action_macro(gen):
     if macro_gen != gen:
         return
-    inject_key(VK_9, KEY_HOLD)
-    if not _macro_sleep(R_KEY_GAP, gen):
+    inject_key(VK_1, KEY_HOLD)
+    if not _macro_sleep(R_1_GAP, gen):
         return
+    inject_key(VK_9, KEY_HOLD)
     inject_mouse(ME_RIGHTDOWN, 0)
     inject_mouse(ME_RIGHTUP, 0)
     if not _macro_sleep(R_RIGHT_GAP, gen):
@@ -646,7 +647,7 @@ def banner(quick_off, admin_flag):
     print("----------------------------------------")
     print(" 中键  左键连点 21.5        [关]")
     print(" ALT   右键连点 21.5        [关]")
-    print(" R     9→右键→1.5s→1        可重触发")
+    print(" R     1→30ms→9→右键→0.7s→1   可重触发")
     print("----------------------------------------")
     print(" 管理员:" + ("是" if admin_flag else "否") + "  QuickEdit:" + ("关" if quick_off else "开") + "  Ctrl+C退出")
     print("========================================", flush=True)
